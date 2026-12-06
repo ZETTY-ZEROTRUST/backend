@@ -1,13 +1,13 @@
 <!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ZETTY · 서버 세션·PostgreSQL 통합 설계안</title><style>body{font-family:system-ui,"Apple SD Gothic Neo",sans-serif;background:#f3f6fa;color:#172a3c;margin:0;line-height:1.8}main{max-width:1160px;margin:auto;padding:32px 24px}h1{font-size:30px}h2{font-size:23px;margin-top:32px}h3{font-size:18px}nav,.callout{padding:18px;background:#e5edf7;border-radius:8px}a{color:#135a9c}section{margin:26px 0;padding:26px;background:white;border:1px solid #dce4ee;border-radius:12px}img{display:block;width:100%;height:auto}li{margin:7px 0}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#eef3f8;padding:20px;font-size:14px;line-height:1.65}code{font-family:ui-monospace,monospace}table{border-collapse:collapse;width:100%;margin:16px 0}th,td{padding:12px;text-align:left;vertical-align:top;border:1px solid #dce4ee}th{background:#edf3f9}small{color:#536273}@media print{section{break-before:page;border:0}nav{display:none}main{padding:0}}</style><main><h1>ZETTY · 서버 세션 backend 통합 설계안</h1>
-<p>2026-11-28 · 인증·감사·작업 복구·모니터링 반영 · 런타임 전환 전</p>
+<p>2026-11-29 · 인증·감사·작업 복구·모니터링 반영 · 런타임 전환 전</p>
 <p><a href="index.html">C1–C4 도면 8장 보기</a> · <a href="../zetty-session-c4.zip">설계안·원본·렌더링 다운로드</a></p>
 <div class="callout">확정 방향: 서버 세션을 사용하는 backend 하나, 별도 uba-analyzer, PostgreSQL.<br>이번 산출물: 도면과 설계 설명. Java/Python 코드, Gradle, Docker, DB는 변경하지 않았다. 네 모듈 Gradle 설정과 런타임 구현 완료를 구분한다. 세부 원칙은 reference-adoption.md R01–R24, 인증·감사·모니터링 Markdown 정본을 반영했다.<br>세부 제안: 로컬 PostgreSQL 인스턴스 하나에 앱별 DB·계정을 분리하고 기존 Redis는 세션에 사용한다. 보고서 열람은 우선 로컬 CLI로 제안한다.</div>
-<section><h2>1. 목표와 시스템 경계</h2>
-<p>고객 로그인 이후의 계정 탈취 의심 행동과 반복 주문 접근을 관측한다. backend는 인증·인가를 집행하고 사실을 기록한다. UBA는 실험 종료를 기다리지 않고 계속 수신·집계·분석한다. Jev 응답을 기다리며 고객 요청을 막지 않는다.</p>
+<section><h2>정책금융 도메인 · 2026-11-29</h2><p>정책 주택대출 신청정보 조회와 두 시나리오가 선택된 범위다. 합성 기본·금융·우대자격 정보만 사용하며 직원 업무·심사·송금·증빙 업로드는 구현하지 않는다. User와 LoanApplication을 분리하며 아래 클래스/DB 이름은 구현 전 제안이다.</p><p>① 유효 계정 악용 후 신청정보 수집 의심: <a href="https://attack.mitre.org/techniques/T1078/">T1078</a>, T1213/DET0413은 수집 관측 참고. ② 타인 신청서 반복 접근 시도: <a href="https://api-security.owasp.org/editions/2023/en/0xa1-broken-object-level-authorization/">OWASP API1:2023</a>, A01:2025/WSTG-ATHZ-04. 인가를 유지하므로 거부는 유출 성공이 아니다.</p><p>정상 대조군은 상담 전 집중 확인·본인 신청 비교·탭 새로고침과 계정 전환 후 탭 복원·오래된 링크 재시도다. 요청량·거부 횟수가 유사한 사례와 빠른 정상/느린 공격을 포함한다. 원문 소득·장애 여부·식별값은 감사/UBA/Jev에 넣지 않고 구역·반환 범주/건수·마스킹·결과만 관측한다. 관측 동일 쌍은 근거 부족이다.</p></section><section><h2>1. 목표와 시스템 경계</h2>
+<p>고객 로그인 이후의 계정 탈취 의심 행동과 반복 신청서 접근을 관측한다. backend는 인증·인가를 집행하고 사실을 기록한다. UBA는 실험 종료를 기다리지 않고 계속 수신·집계·분석한다. Jev 응답을 기다리며 고객 요청을 막지 않는다.</p>
 <pre>브라우저 / 허가된 시나리오 실행
   → HTTPS Nginx → backend (Spring Boot JVM 하나)
                     ├─ Redis: 세션
-                    ├─ PostgreSQL / zetty_backend: 사용자·주문·감사·전달 상태
+                    ├─ PostgreSQL / zetty_backend: 사용자·신청서·감사·전달 상태
                     ├─ 파일: backend 운영 로그
                     └─ HTTP 감사 전달 → uba-analyzer (Python 앱 하나)
                                            ├─ PostgreSQL / zetty_uba
@@ -23,27 +23,23 @@
 ├── settings.gradle.kts / build.gradle.kts / gradlew / gradle/
 ├── domain/src/main/java/com/zeti/domain/
 │   ├── identity/     # model/{entity,dto,event}, repository/, service/
-│   ├── order/        # 같은 책임별 패턴
-│   ├── address/
-│   ├── payment/
+│   ├── loan/        # 같은 책임별 패턴
 │   ├── audit/        # AuditEvent, AuditService, 저장소·전달 포트
 │   └── shared/
 ├── application/src/main/java/com/zeti/application/
 │   ├── identity/     # UserServiceImpl 등
-│   ├── order/        # OrderServiceImpl: 주문 소유권 검사
-│   ├── address/ / payment/
+│   ├── loan/        # LoanApplicationServiceImpl: 신청서 소유권 검사
 │   └── audit/        # 감사 저장·재전송 처리
 ├── infrastructure/src/main/java/com/zeti/infrastructure/
 │   ├── identity/persistence/
-│   ├── order/persistence/
-│   ├── address/persistence/ / payment/persistence/
+│   ├── loan/persistence/
 │   └── audit/
 │       ├── persistence/   # PostgreSQL 감사·전달 상태 접근
 │       └── client/        # UBA HTTP 호출
 └── bootstrap-app/src/main/
     ├── java/com/zeti/bootstrap/
-    │   ├── ZettyApplication.java
-    │   ├── api/{identity,order,address,payment,mypage}/
+    │   ├── ZettyBackendApplication.java
+    │   ├── api/{identity,loan}/
     │   │   └── controller/ · facade/ · command/ · result/
     │   ├── security/      # Provider, 인증 주체, 현재 계정 상태 검사
     │   ├── config/        # Security·Session·DB 설정
@@ -79,14 +75,14 @@
 <p>후속 보호 요청은 세션을 복원한 뒤 DB의 현재 계정 상태·authVersion을 검사한다. 잠금·탈퇴·전체 로그아웃 등으로 버전이 달라지면 기존 세션도 거부한다. 유휴 만료와 절대 만료를 구분하고, 로그아웃은 세션 무효화와 쿠키 제거를 수행한다. Redis/DB 오류를 인증 성공으로 처리하지 않는다.</p>
 <p>Redis와 PostgreSQL 사이에 원자적 커밋은 없다. 감사 실패 후 세션 정리, 세션의 실제 저장 시점, 응답 커밋 시점은 구현 때 통합 검증한다. 감사 기록의 성공이 브라우저 응답 수신이나 실제 사용자 신원까지 증명하지 않는다는 점도 구분한다.</p>
 </section>
-<section><h2>4. 주문 인가 흐름</h2>
+<section><h2>4. 신청서 인가 흐름</h2>
 <pre>세션 복원 → 현재 계정 상태 확인
-  → OrderController → OrderFacade
-  → OrderService.getOwnedDetail(principal.userId, orderId)
-  → OrderRepository.findByOrderIdAndUserId(orderId, userId)
+  → LoanApplicationController → LoanApplicationFacade
+  → LoanApplicationService.getOwnedDetail(principal.userId, applicationId)
+  → LoanApplicationRepository.findByApplicationIdAndUserId(applicationId, userId)
      ├─ 조회됨: 감사 허용 기록 후 보호 응답
      └─ 조회 안 됨: 감사 거부 기록 후 동일한 404 응답</pre>
-<p>현재 OrderService의 주문 ID와 userId를 함께 제한하는 원칙을 유지한다. userId는 요청 파라미터가 아니라 서버가 인증한 principal에서 얻는다. 거부 사유는 OBJECT_NOT_FOUND_OR_NOT_OWNED로 기록하여 주문 부재와 타인 소유를 임의로 구분하지 않는다. 모든 404를 인가 거부로 분류하지 않는다.</p>
+<p>제안하는 LoanApplicationService의 신청서 ID와 userId를 함께 제한하는 원칙을 유지한다. userId는 요청 파라미터가 아니라 서버가 인증한 principal에서 얻는다. 거부 사유는 OBJECT_NOT_FOUND_OR_NOT_OWNED로 기록하여 신청서 부재와 타인 소유를 임의로 구분하지 않는다. 모든 404를 인가 거부로 분류하지 않는다.</p>
 <p>업무 트랜잭션이 끝나거나 롤백된 뒤에도 거부 사실을 기록할 수 있도록 감사 저장 경계를 분리한다. 같은 클래스 내부 호출로 트랜잭션 어노테이션이 적용되지 않는 문제를 피하고, 별도 Spring 빈 경계를 사용한다. 감사 저장 실패 시 성공한 보호 응답 본문은 반환하지 않는 정책을 제안한다.</p>
 </section>
 <section><h2>5. 일반 로그·감사 기록·전달</h2>
@@ -108,7 +104,7 @@
 <section><h2>6. PostgreSQL을 선택한 이유와 데이터 형태</h2>
 <p>공통 필드는 관계형 컬럼으로 제약·검색하고, 이벤트별 추가 맥락은 JSONB로 저장한다. JSONB는 필요한 포함 조건·키 검색에 GIN 인덱스를 사용할 수 있어 조사 조건의 확장에 유리하다. 현재 두 시나리오의 기본 집계만으로 MySQL보다 빠르다고 주장하지는 않는다. <a href="https://www.postgresql.org/docs/current/datatype-json.html#JSON-INDEXING">PostgreSQL JSONB 공식 문서</a></p>
 <table><tr><th>저장 위치</th><th>테이블·필드 제안</th><th>설명</th></tr>
-<tr><td>zetty_backend</td><td>users, orders, order_items, addresses, payments 등</td><td>기존 업무 기능을 옮김. PostgreSQL 선택만으로 업무 기능을 삭제하지 않음</td></tr>
+<tr><td>zetty_backend</td><td>users, loan_applications 및 필요한 우대자격 저장 구조(제안)</td><td>본인 정책금융 신청정보 조회만 구현 예정. 접수·심사·송금·증빙 업로드 제외</td></tr>
 <tr><td>zetty_backend.audit_events</td><td>event_id UUID, schema_version, occurred_at/recorded_at TIMESTAMPTZ, actor_key, audit_session_key, request_id, event_type, action, resource_key, outcome, reason, details JSONB</td><td>고유 ID·필수 값·허용 결과에 제약 적용. 원시 개인정보와 인증 자격 제외</td></tr>
 <tr><td>zetty_backend.audit_delivery</td><td>event_id, status, attempts, next_attempt_at, acknowledged_at, last_error_code</td><td>감사 사실과 분리한 변경 가능한 전달 상태</td></tr>
 <tr><td>zetty_uba</td><td>received_events, analysis_jobs, reports</td><td>event_id 중복 방지, received_at 별도 보관, 분석 종료 시각·버전·증거 참조 관리</td></tr></table>
@@ -118,8 +114,8 @@
 </section>
 <section><h2>7. 두 시나리오에 필요한 관측과 UBA 처리</h2>
 <table><tr><th>시나리오</th><th>입력 기록</th><th>비교할 정상 설명</th></tr>
-<tr><td>로그인 이후 계정 탈취 의심</td><td>로그인 성공, 같은 감사 세션의 조회 순서·시간 차이, 접근 종류, 과거 계정 이용 이력</td><td>본인의 배송지 확인, 새 환경에서의 정상 이용. 관측이 같으면 실제 사용자 여부를 단정할 수 없음</td></tr>
-<tr><td>반복 주문 접근</td><td>허용·거부, 가명 대상별 고유 수, 동일 대상 재시도, 첫 거부 이후 행동, 자기 주문 조회 전후 흐름</td><td>계정 전환 후 오래된 탭 재접근. 거부된 주문이 실제 타인 소유였다고 단정하지 않음</td></tr></table>
+<tr><td>로그인 이후 계정 탈취 의심</td><td>로그인 성공, 같은 감사 세션의 조회 순서·시간 차이, 접근 종류, 과거 계정 이용 이력</td><td>본인의 신청정보 확인, 새 환경에서의 정상 이용. 관측이 같으면 실제 사용자 여부를 단정할 수 없음</td></tr>
+<tr><td>반복 신청서 접근</td><td>허용·거부, 가명 대상별 고유 수, 동일 대상 재시도, 첫 거부 이후 행동, 자기 신청서 조회 전후 흐름</td><td>계정 전환 후 오래된 탭 재접근. 거부된 신청서가 실제 타인 소유였다고 단정하지 않음</td></tr></table>
 <p>HTTP 수신은 DB 저장까지만 완료하고 ACK한다. 작업자가 저장된 작업을 계속 읽어 짧은 관측 구간과 비교 가능한 과거 이력을 구성한다. 전송/분석 간격과 배치·큐·재시도 상한은 구현 단계에서 정하며 측정 전 SLA로 설명하지 않는다.</p>
 <p>occurred_at·recorded_at과 UBA가 부여한 최초 received_at을 구분하고, 늦게 온 이벤트·관측 누락·이력 부족을 입력에 표시한다. 보고서에는 분석에 사용한 종료 시각, 근거 event_id, 집계 버전과 보고서 버전을 보관한다. 사후 정답·시나리오 ID는 Jev 입력에 넣지 않는다.</p>
 <p>Jev의 선택값과 지원되는 판정 정보를 검증해 관측 사실과 결합한다. 근거 참조·영향 범위·미확인 사항을 포함한 보고서는 UBA가 README의 내부 양식에 맞춰 구성한다. 자유 형식 보고서 생성이 Jev에서 제공된다고 가정하지 않으며 실제 API 계약은 구현 전에 확인한다.</p>
@@ -127,10 +123,10 @@
 <p>UBA README는 두 시나리오와 PostgreSQL 수신·분석·보고서 흐름으로 정리했다. 현재 도면의 열람 경로는 로컬 CLI 제안이며 Slack 전달·담당자 인수 자동화는 최소 구현 범위에 포함하지 않았다.</p>
 </section>
 <section><h2>8. 레거시 정리 후 구현 상태</h2>
-<p>2026-11-28 사용자 승인으로 기존 auth-server·api-server·bff-server의 코드·테스트·실행 설정과 구형 Compose·파이프라인 검사 도구를 제거했다. 기존 로그·비밀값·TLS 자료·사용자 데이터·볼륨과 trust-chain-server 원본은 보존했다.</p>
+<p>2026-11-29 사용자 승인으로 기존 auth-server·api-server·bff-server의 코드·테스트·실행 설정과 구형 Compose·파이프라인 검사 도구를 제거했다. 기존 로그·비밀값·TLS 자료·사용자 데이터·볼륨과 trust-chain-server 원본은 보존했다.</p>
 <table><tr><th>현재 남은 구성</th><th>이후 함께 구현할 내용</th></tr>
 <tr><td>루트 Gradle Wrapper, 네 모듈, 단일 실행 클래스, UTC Clock 빈, 실행·파일 로그 설정</td><td>사용자 모델과 계층별 업무 구현</td></tr>
-<tr><td>인증·인가 목표 설계</td><td>계정·비밀번호 검증, 서버 세션, CSRF·Origin, 주문 소유권 검사</td></tr>
+<tr><td>인증·인가 목표 설계</td><td>계정·비밀번호 검증, 서버 세션, CSRF·Origin, 신청서 소유권 검사</td></tr>
 <tr><td>감사·전달·UBA 목표 설계</td><td>PostgreSQL 감사·전달 상태, HTTP 수신, Jev 분석·보고서</td></tr>
 <tr><td>로컬 런타임 목표 설계</td><td>Nginx·backend·Redis·PostgreSQL·UBA Compose와 실제 통신 검증</td></tr></table>
 <p>Java 21에서 User.java를 제외한 실행 JAR 빌드, 로컬 임시 포트의 health 200·기본 경로 404와 파일 로그 생성을 확인했다. 인증·감사·전달·UBA 런타임과 DB 전환은 구현 전이다. 별도 PostgreSQL 환경에서 타입·제약·권한·시간·JSON 매핑을 검증하고, 기존 데이터의 보존·이관·폐기는 별도로 정한다.</p>
@@ -139,7 +135,7 @@
 <ol><li><b>구조:</b> 4개 Gradle 모듈과 실행 앱 1개를 만든 뒤 의존 관계와 bootJar를 확인한다.</li>
 <li><b>PostgreSQL:</b> 별도 로컬 DB와 계정을 준비하고 사용자 조회·비밀번호 해시 읽기부터 확인한다. 기존 MySQL 데이터는 이 단계에서 자동 삭제하지 않는다.</li>
 <li><b>세션 로그인:</b> Docker HTTP 요청의 Set-Cookie, Redis 세션, 다음 요청의 인증 복원을 함께 본다. CSRF·만료·로그아웃·계정 상태 변경도 확인한다.</li>
-<li><b>주문 인가:</b> 본인 주문 성공과 타인/미존재 주문 거부를 재현하고, 요청 userId 조작이 무시되는지 확인한다.</li>
+<li><b>신청서 인가:</b> 본인 신청서 성공과 타인/미존재 신청서 거부를 재현하고, 요청 userId 조작이 무시되는지 확인한다.</li>
 <li><b>로그·감사:</b> 일반 파일 로그와 PostgreSQL 행을 나란히 보고 request_id로 연결한다. 롤백·감사 저장 실패 시나리오를 확인한다.</li>
 <li><b>UBA 전달:</b> 수신 중단·재시작·ACK 유실·중복 전송·잘못된 이벤트와 상태·대기 관측을 시험한다. DB 저장 후 ACK와 중복 작업 방지를 확인한다.</li>
 <li><b>AI·보고서:</b> 합성 공격/정상 대조군으로 관측·Jev 입력·결과·보고서 근거를 확인하고 API 실패도 미평가로 남는지 본다.</li></ol>
@@ -165,6 +161,6 @@ UBA 영속 작업 → SQL 밖 Jev 호출 → 검증된 보고서 저장</pre>
 <p>별도 모니터링 서버·Prometheus/Grafana/APM·Slack을 추가하지 않는다. 초기 관측은 내부 조회/CLI와 파일 로그이며 경로·임계값은 구현 전에 확정한다. 필터 순서·실제 HTTP 세션/CSRF/회수·PG 원자성·장애/ACK 유실·worker 복구·상태 비노출은 향후 인수 기준이며 이번 렌더링 결과와 구분한다.</p>
 </section>
 <section><h2>11. 근거 코드와 이번 확인 범위</h2>
-<p>원본 참고 커밋: b30dd3ca. 원본 Boot 4/JDBC 세션과 ZETTY Boot 3.5/Redis의 호환성을 실제 구현 단계에서 검증한다. 원본 테넌트·복잡한 RBAC·JWT 발급·파티션·FK 전면 제거는 그대로 복사하지 않는다. DTO·오류 계약·Clock·설정과 트랜잭션 경계를 책임에 맞게 적용한다.</p><ul><li>trust-chain-server/settings.gradle.kts, docs/architecture.md: 4개 모듈과 계층 의존 관계.</li><li>trust-chain-server/bootstrap-app/.../api/identity/facade/AuthFacade.java: AuthenticationManager → 세션 ID 교체 → SecurityContext 저장 → CSRF → 감사 이벤트.</li><li>trust-chain-server/bootstrap-app/.../security/SessionLoginAuthenticationProvider.java: 계정 상태·비밀번호 검증과 인증 주체 생성.</li><li>trust-chain-server/bootstrap-app/.../api/audit/handler/AuditHandler.java 및 facade/AuditFacade.java: AFTER_COMMIT·비동기 감사 저장.</li><li>backend/docs/auth-token-architecture.md: 주문 소유권 검증과 서버 세션 정책의 목표 설계.</li><li>backend/docs/reference-adoption.md: trust-chain-server에서 학습하고 적용할 인증·설정 경계.</li><li>uba-analyzer/README.md: 초동보고서 필드와 근거·미평가 구분.</li></ul>
+<p>원본 참고 커밋: b30dd3ca. 원본 Boot 4/JDBC 세션과 ZETTY Boot 3.5/Redis의 호환성을 실제 구현 단계에서 검증한다. 원본 테넌트·복잡한 RBAC·JWT 발급·파티션·FK 전면 제거는 그대로 복사하지 않는다. DTO·오류 계약·Clock·설정과 트랜잭션 경계를 책임에 맞게 적용한다.</p><ul><li>trust-chain-server/settings.gradle.kts, docs/architecture.md: 4개 모듈과 계층 의존 관계.</li><li>trust-chain-server/bootstrap-app/.../api/identity/facade/AuthFacade.java: AuthenticationManager → 세션 ID 교체 → SecurityContext 저장 → CSRF → 감사 이벤트.</li><li>trust-chain-server/bootstrap-app/.../security/SessionLoginAuthenticationProvider.java: 계정 상태·비밀번호 검증과 인증 주체 생성.</li><li>trust-chain-server/bootstrap-app/.../api/audit/handler/AuditHandler.java 및 facade/AuditFacade.java: AFTER_COMMIT·비동기 감사 저장.</li><li>backend/docs/auth-token-architecture.md: 신청서 소유권 검증과 서버 세션 정책의 목표 설계.</li><li>backend/docs/reference-adoption.md: trust-chain-server에서 학습하고 적용할 인증·설정 경계.</li><li>uba-analyzer/README.md: 초동보고서 필드와 근거·미평가 구분.</li></ul>
 <p>도면 문법·PNG/SVG 산출물과 한글 배치를 검증한다. 애플리케이션 동작 테스트·DB 마이그레이션·Docker 재시작·실제 AI 호출은 이번 작업에 포함되지 않는다.</p>
 </section></main></html>

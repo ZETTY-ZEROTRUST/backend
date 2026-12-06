@@ -25,7 +25,7 @@ trust-chain-server는 읽기 전용이다. 원본은 Spring Boot 4.0.0·JDBC 세
 |---|---|---|
 | R07 | AuthFacade / SessionLoginAuthenticationProvider | AuthenticationManager에 상태·비밀번호 검증을 위임하고 세션 ID 교체→SecurityContext 저장→CSRF 준비→감사 기록 흐름을 이해한다. Redis와 PostgreSQL 부분 실패도 검증한다. |
 | R08 | SecurityConfig | 브라우저 세션과 서비스 자격증명을 구분하고 쿠키·CSRF·Origin 정책을 정한다. 원본의 공개 POST/로그인 CSRF 예외나 Swagger 전체 필터 우회를 그대로 복사하지 않는다. |
-| R09 | ProjectController / InventoryGuardServiceImpl | 기능 사용 권한과 특정 객체 접근권한은 별개다. 주문은 검증 principal과 소유권 범위 쿼리로 제한한다. 역할·테넌트 모델 전체는 가져오지 않는다. |
+| R09 | ProjectController / InventoryGuardServiceImpl | 기능 사용 권한과 특정 객체 접근권한은 별개다. 신청서는 검증 principal과 소유권 범위 쿼리로 제한한다. 역할·테넌트 모델 전체는 가져오지 않는다. |
 | R10 | UserRoleChangedSessionInvalidator / UserPasswordResetSessionInvalidator | 권한 변경·비밀번호 초기화 후 기존 세션도 회수한다. 현재 상태/authVersion 확인을 두고 세션 삭제 실패·재시작·캐시 지연을 고려한다. |
 | R11 | AuthFacade / AuthLockoutServiceImpl / AuthLockoutJpaRepository | IP 제한, IP+계정 제한, 잠금 검사의 목적을 구분한다. IP 미상·공유 NAT·다계정 시도·잠금 DoS를 검토한다. 실패 카운터는 독립 트랜잭션, 동시 갱신은 실제 PG로 검증한다. 수치·저장 기술은 승인 단계에서 결정한다. |
 | R12 | ClientIpResolver / ClientIpResolveFilter | 신뢰 프록시만 전달 헤더를 제공하도록 하고 IP를 한 번 해석해 공유한다. 원본은 IPv4 중심이므로 IPv6·잘못된 체인·IP 미상의 동작을 명시한다. |
@@ -59,7 +59,7 @@ trust-chain-server는 읽기 전용이다. 원본은 Spring Boot 4.0.0·JDBC 세
 
 | ID | 참고 대상 | ZETTY 적용 기준 |
 |---|---|---|
-| R21 | DB DDL·마이그레이션 / application-dev.yml | 스키마 검증과 변경을 분리하고 실제 PG 제약·권한을 확인한다. 원본의 전면적 FK 제거, 월별 파티션·복합 PK는 기본값으로 복사하지 않는다. |
+| R21 | DB DDL·마이그레이션 / application-dev.yml | 스키마 검증과 변경을 분리하고 실제 PG 제약·권한을 확인한다. [통합 ERD](database-design.md)의 업무·감사 전달 관계에 물리적 FK와 삭제 RESTRICT를 사용한다. 감사의 가명 주체/대상은 업무 FK로 연결하지 않는다. 원본의 FK 생략·월별 파티션·복합 PK는 복사하지 않는다. |
 | R22 | Actuator 설정 / health 지원 클래스 | 필수 저장소·외부 의존성·프로세스 상태를 구분하고 상태 상세를 제한한다. Health UP만으로 감사 전달·분석 정상이라고 판단하지 않는다. |
 | R23 | Worker / 운영 로그 / Dockerfile | 대기 수·최장 대기·실패·최종 성공을 관측한다. 파일 회전·보존·쓰기 권한·지속 볼륨·비루트 실행을 검증한다. 원본에는 Prometheus/Grafana/APM 배포 구성이 확인되지 않았다. |
 | R24 | SecurityFilterChainWiringTest / HTTP E2E / AuditServiceImplTest / ReportWorkerTest | 필터 순서·중복 등록, 실제 쿠키/CSRF/회수, 감사 누락·동시성·포화·재시작을 검증한다. 단위 테스트와 실제 PG·HTTP 통합 테스트, 실제 Jev 평가는 따로 보고한다. |
@@ -74,8 +74,8 @@ trust-chain-server는 읽기 전용이다. 원본은 Spring Boot 4.0.0·JDBC 세
 
 1. 현재 Gradle 모듈 설정을 확인하고 DB 환경·공통 오류/설정/Clock·사용자 모델의 파일과 검증 방법을 설명한다.
 2. 세션 로그인과 Redis·PG 부분 실패, 쿠키·CSRF·계정 상태·회수를 구현한다.
-3. 주문 기능 권한과 객체 소유권을 분리하고 허용·거부의 관측 지점을 정한다.
-4. 요청 연계·파일 로그·감사와 전달 대기 저장을 구현한다. 감사 설계는 앞선 로그인/주문 단계부터 함께 정한다.
+3. 신청서 기능 권한과 객체 소유권을 분리하고 허용·거부의 관측 지점을 정한다.
+4. 요청 연계·파일 로그·감사와 전달 대기 저장을 구현한다. 감사 설계는 앞선 로그인/신청서 단계부터 함께 정한다.
 5. UBA 수신·ACK 계약, 전달 재시도·중단 복구, 상태/지연 관측을 연결한다.
 6. 두 시나리오와 정상 대조군, Jev 입력·실패·근거 보고서를 검증한다.
 

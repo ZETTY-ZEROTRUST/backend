@@ -1,15 +1,15 @@
-검증 범위 · 2026-11-28
+검증 범위 · 2026-11-29 정책금융 도메인 문서 갱신
 C1 1개·C2 1개·C3 3개·C4 코드 구조 3개 = PlantUML 8개
-PNG 8개·SVG 8개: PlantUML -failfast2 렌더링 성공
-렌더러: PlantUML 1.2025.10 내장 C4 / Smetana / OpenJDK 26.0.1 / Apple SD Gothic Neo
-Graphviz 불필요·외부 렌더링 서비스 미사용
-한글·라벨·도형·경계·화살표를 PNG 8장으로 시각 확인
-HTML 로컬 링크·앵커, SVG XML·PNG 헤더/치수, SHA-256 및 ZIP/사본 일치 검사
+PNG 8개·SVG 8개: PlantUML 1.2025.10 -failfast2 로컬 렌더링 성공
+내장 C4 / Smetana / Apple SD Gothic Neo; Graphviz·외부 렌더링 서비스 미사용
+이번에 변경한 C1·C2·C3 backend·C3 UBA·C4 신청서 인가 PNG 5장 시각 확인
+로그인·감사·운영 구조 유지; 신청서 인가 도면은 c4-loan-application-code 사용
+정책금융 신청정보·합성 기본/금융/우대자격 정보·두 공격/정상 대조군 설계 반영
+OWASP API1:2023/A01:2025/WSTG-ATHZ-04, MITRE T1078 및 T1213/DET0413 응용 근거를 proposal과 Markdown 정본에 명시
+원문 소득·장애·식별값 제외, 차단과 유출·응답 구성과 수신/반출을 구분
+검증: 문서 로컬 링크, HTML 로컬 링크·앵커, SVG XML·PNG 헤더/치수, SHA-256·ZIP·내보내기 사본 일치
 정본: backend/docs/architecture/session-backend-c4
-내보내기 사본: docs/architecture/session-backend-c4
-최신 인증·감사·작업 복구·모니터링 문서 대조; 클래스/메서드/운영 조회는 구현 전 제안
-도면 렌더 이후 승인된 레거시 정리: 구형 앱·실행 설정·테스트 제거, 문서·에이전트 지침·proposal 갱신
-도면 8개 원본·PNG·SVG 유지; Gradle 네 모듈·trust-chain-server 원본·사용자 데이터 보존
-도면 작성 단계에서는 서비스 실행·통합 테스트·실제 Jev 호출·배포·commit/push 미실행
-후속 기초 구현 검증: Java 21, User.java 제외한 bootJar 빌드·임시 로컬 서버 health 200/기본 경로 404/일반 파일 로그 생성 성공
-인증·DB·Redis·UBA 통합과 로그 회전/보존 기간의 실제 동작은 미검증
+내보내기: docs/architecture/session-backend-c4 및 양쪽 zetty-session-c4.zip
+클래스·메서드·DB·API는 구현 전 제안이며 실행/탐지 성능 증거가 아님
+이번 작업은 문서·.agents/.codex만 변경. 실제 코드·실행 설정·trust-chain-server 원본 보존
+서비스/공격 runner·Jev 호출·통합 테스트·배포·commit/push 미실행

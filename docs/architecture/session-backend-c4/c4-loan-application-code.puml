@@ -14,13 +14,13 @@ skinparam classBorderColor #25638B
 skinparam ArrowColor #43576A
 skinparam nodesep 35
 skinparam ranksep 45
-title C4 · 주문 객체 인가 컴포넌트의 코드 구조\n2026-11-28 · 제안 클래스 / 아직 구현 전
-package "bootstrap-app · 주문 API" {
- class OrderController {
-   +getDetail(orderId, principal)
+title C4 · 신청서 객체 인가 컴포넌트의 코드 구조\n2026-11-29 · 제안 클래스 / 아직 구현 전
+package "bootstrap-app · 신청서 API" {
+ class LoanApplicationController {
+   +getDetail(applicationId, principal)
  }
- class OrderFacade {
-   +getDetail(principal, orderId)
+ class LoanApplicationFacade {
+   +getDetail(principal, applicationId)
  }
  class RequestAuditContext {
    requestId: 요청 진입 시 1회
@@ -29,11 +29,11 @@ package "bootstrap-app · 주문 API" {
  }
 }
 package "domain · 업무·감사 포트" {
- interface OrderService {
-   +getOwnedDetail(userId, orderId)
+ interface LoanApplicationService {
+   +getOwnedDetail(userId, applicationId)
  }
- interface OrderRepository {
-   +findByOrderIdAndUserId(orderId, userId)
+ interface LoanApplicationRepository {
+   +findByApplicationIdAndUserId(applicationId, userId)
  }
  interface AuditService {
    +record(event)
@@ -41,26 +41,26 @@ package "domain · 업무·감사 포트" {
  }
 }
 package "application · 객체 인가" {
- class OrderServiceImpl {
-   +getOwnedDetail(userId, orderId)
+ class LoanApplicationServiceImpl {
+   +getOwnedDetail(userId, applicationId)
  }
 }
 package "infrastructure · PostgreSQL" {
- class PostgresOrderRepository
+ class PostgresLoanApplicationRepository
 }
-OrderController --> OrderFacade : 기능 권한 검사·검증 principal 전달
-OrderFacade --> OrderService : principal.userId 사용
-OrderFacade --> RequestAuditContext : 요청 맥락 사용
-OrderServiceImpl ..|> OrderService
-OrderServiceImpl --> OrderRepository : 주문 ID와 소유자 함께 조회
-PostgresOrderRepository ..|> OrderRepository
-OrderFacade --> AuditService : 성공·거부 기록 후 응답
-note bottom of OrderServiceImpl
+LoanApplicationController --> LoanApplicationFacade : 기능 권한 검사·검증 principal 전달
+LoanApplicationFacade --> LoanApplicationService : principal.userId 사용
+LoanApplicationFacade --> RequestAuditContext : 요청 맥락 사용
+LoanApplicationServiceImpl ..|> LoanApplicationService
+LoanApplicationServiceImpl --> LoanApplicationRepository : 신청서 ID와 소유자 함께 조회
+PostgresLoanApplicationRepository ..|> LoanApplicationRepository
+LoanApplicationFacade --> AuditService : 성공·거부 기록 후 응답
+note bottom of LoanApplicationServiceImpl
  미존재와 타인 소유를 같은 거부로 처리.
  OBJECT_NOT_FOUND_OR_NOT_OWNED
  임의의 404를 모두 인가 거부로 기록하지 않음.
 end note
-note bottom of OrderFacade
+note bottom of LoanApplicationFacade
  기능 권한·객체 소유권은 별도 검사.
  클라이언트가 보낸 userId는 신뢰하지 않음.
  거부 기록은 업무 롤백과 분리해 저장.
