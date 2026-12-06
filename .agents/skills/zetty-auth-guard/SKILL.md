@@ -13,8 +13,8 @@ backend/README.md, backend/docs/auth-token-architecture.md와 변경 대상의 �
 2. 검증된 principal에서 actor를 얻는다. 요청 user ID, 미검증 토큰, 외부 헤더를 신원으로 신뢰하지 않는다.
 3. 세션 쿠키 Secure/HttpOnly/SameSite, CSRF·Origin, 로그인 시 세션 ID 교체, 유휴·절대 만료, 로그아웃을 확인한다. 신뢰 프록시 범위 없이 XFF를 확정 IP로 쓰지 않는다.
 4. 계정 상태/authVersion 변경 후 기존 세션의 실제 접근 회수와 캐시 지연을 확인한다. DB·Redis 장애를 허용으로 바꾸지 않는다.
-5. 주문 접근은 principal의 소유권 범위 query로 제한한다. 직원·팀 모델을 새로 도입하지 않는다. OBJECT_NOT_FOUND_OR_NOT_OWNED로 실제 소유자를 추정하지 않는다.
-6. 로그인 성공·주문 접근 거부 감사의 발생 위치를 확인한다. Redis 세션 저장과 PostgreSQL 감사는 원자적이지 않으며 부분 실패 처리가 필요하다. 거부 감사는 업무 rollback과 분리한다.
+5. 신청서 접근은 principal의 소유권 범위 query로 제한한다. 직원·팀 모델을 새로 도입하지 않는다. OBJECT_NOT_FOUND_OR_NOT_OWNED로 실제 소유자를 추정하지 않는다.
+6. 로그인 성공·신청서 접근 거부 감사의 발생 위치를 확인한다. Redis 세션 저장과 PostgreSQL 감사는 원자적이지 않으며 부분 실패 처리가 필요하다. 거부 감사는 업무 rollback과 분리한다.
 7. AI는 실시간 인가 조건이나 자동 회수 집행자가 아니다. UBA가 backend DB/세션 Redis를 직접 변경하지 않는다.
 
 ## 검증
@@ -32,3 +32,7 @@ backend/README.md, backend/docs/auth-token-architecture.md와 변경 대상의 �
 사용자와 변경 이유·흐름·대상 파일·검증 방법을 먼저 정하고 승인한 단계만 구현한다. 같은 범위의 승인을 반복 요청하지 않는다. 설계·문서·에이전트 구성 요청은 실행 코드·SQL·의존성·Compose·데이터 변경이나 서비스/공격/유료 API 실행 권한이 아니다. trust-chain-server 원본은 읽기 전용이다.
 
 경로는 워크스페이스 기준이다. 개별 clone에서는 자기 README와 실제 파일을 먼저 확인하고 없는 형제 레포가 필요한 검증만 미실행으로 남긴다. 삭제된 log-pipeline 런타임·계약·테스트를 복원하지 않는다. Java 전달 작업은 backend, Python 수신·집계·Jev·보고서는 uba-analyzer가 소유한다.
+
+## 정책금융 도메인 적용
+
+backend/docs/policy-finance-domain.md와 설치된 system-design.md의 정책금융 최소 기준을 적용한다. 두 시나리오는 유효 계정 악용 후 신청정보 수집 의심(T1078, T1213/DET0413 응용)과 타인 신청서 반복 접근 시도(OWASP API1:2023/A01:2025/WSTG-ATHZ-04)다. 공식 분류·로컬 가정·실행 증거를 구분하고, 정상 대조군에 빠른 집중 조회와 같은 거부 횟수를 포함한다. 알려진 합성 UUID로 인가를 검증하며 실제 자격증명 탈취·DB 직접 침입·유출 성공을 주장하지 않는다. 정상 의도여도 권한 밖 요청은 거부한다. 신청 구역·반환 범주/건수·마스킹 여부만 관측하고 소득·장애 여부·주민번호 대체값을 로그/UBA/Jev에 넣지 않는다. 기법/시나리오/정답 라벨은 모델 입력에서 제외한다. 역할·작업 순서·단계별 구현 승인 경계는 유지한다.
