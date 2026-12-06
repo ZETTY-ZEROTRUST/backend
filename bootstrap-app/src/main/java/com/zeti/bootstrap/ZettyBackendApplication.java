@@ -2,6 +2,9 @@ package com.zeti.bootstrap;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.boot.autoconfigure.domain.EntityScan;
+import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
+
 
 @SpringBootApplication(
         scanBasePackages = {
@@ -10,6 +13,8 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
                 "com.zeti.infrastructure"
         }
 )
+@EntityScan("com.zeti.domain")
+@EnableJpaRepositories("com.zeti.infrastructure")
 public class ZettyBackendApplication {
 
     public static void main(String[] args) {
