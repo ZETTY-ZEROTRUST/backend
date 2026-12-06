@@ -7,7 +7,7 @@ skinparam shadowing false
 skinparam dpi 140
 !include <C4/C4_Container>
 LAYOUT_TOP_DOWN()
-title C2 · 실행 앱과 저장소\n2026-11-28 · 목표 설계 / 런타임 전환 전
+title C2 · 실행 앱과 저장소\n2026-11-29 · 목표 설계 / 런타임 전환 전
 Person(user, "고객 / 시나리오 실행자", "세션 기반 업무 요청")
 Person(operator, "운영·분석 담당자", "내부 권한으로 상태·보고서 확인")
 System_Ext(jev, "TypeSafe Jev", "외부 AI 분석 / API 계약 확인 필요")
@@ -16,7 +16,7 @@ System_Boundary(z, "ZETTY · 로컬 실행 경계") {
  Container(backend, "backend", "Java / Spring Boot · JVM 1개", "세션·객체 인가·감사 저장·전달\nHealth·전달 진행 관측")
  Container(uba, "uba-analyzer", "Python · 앱 1개", "수신·지속 분석·Jev·보고서\n수신 Health·분석 진행 관측")
  ContainerDb(redis, "로그인 세션", "Redis / Spring Session", "검증된 인증 주체·세션 상태·만료")
- ContainerDb(db, "업무·감사 DB", "PostgreSQL / zetty_backend", "사용자·주문 / audit_events / audit_delivery")
+ ContainerDb(db, "업무·감사 DB", "PostgreSQL / zetty_backend", "사용자·신청서 / audit_events / audit_delivery")
  ContainerDb(store, "분석 DB", "PostgreSQL / zetty_uba", "received_events / analysis_jobs / reports")
  ContainerDb(blog, "backend 일반 로그", "마운트된 디렉토리", "회전 파일·마스킹 / 요청·이벤트·시도 연계")
  ContainerDb(ulog, "UBA 일반 로그", "마운트된 디렉토리", "회전 파일·마스킹 / 작업·Jev·저장 오류")

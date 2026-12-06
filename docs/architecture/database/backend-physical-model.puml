@@ -1,0 +1,104 @@
+@startuml
+!pragma layout smetana
+left to right direction
+hide circle
+hide methods
+skinparam defaultFontName "Apple SD Gothic Neo"
+skinparam defaultFontSize 14
+skinparam classAttributeIconSize 0
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam dpi 140
+skinparam linetype ortho
+skinparam nodesep 65
+skinparam ranksep 70
+skinparam classBackgroundColor #FFFFFF
+skinparam classHeaderBackgroundColor #E8EEF4
+skinparam classBorderColor #475467
+skinparam ArrowColor #344054
+skinparam roundcorner 8
+title
+ZETTY · PostgreSQL 물리 데이터 모델
+zetty_backend / 설계안 · 아직 DB 적용 전
+end title
+entity "users" as users {
+  {field} <color:#B42318>id : BIGINT  [NN]  <<PK>> IDENTITY</color>
+  --
+  {field} <color:#175CD3>user_public_id : UUID  [NN]  <<UK>></color>
+  {field} <color:#175CD3>email : VARCHAR(255)  [NN]  <<UK>></color>
+  {field} <color:#1D2939>password_hash : VARCHAR(255)  [NN]</color>
+  {field} <color:#1D2939>display_name : VARCHAR(255)  [NULL]</color>
+  {field} <color:#1D2939>status : VARCHAR(30)  [NN]</color>
+  {field} <color:#1D2939>auth_version : BIGINT  [NN]</color>
+  {field} <color:#1D2939>created_at : TIMESTAMPTZ  [NN]</color>
+  {field} <color:#1D2939>updated_at : TIMESTAMPTZ  [NN]</color>
+  {field} <color:#1D2939>last_login_at : TIMESTAMPTZ  [NULL]</color>
+}
+entity "loan_applications" as loan_applications {
+  {field} <color:#B42318>id : BIGINT  [NN]  <<PK>> IDENTITY</color>
+  --
+  {field} <color:#175CD3>application_public_id : UUID  [NN]  <<UK>></color>
+  {field} <color:#175CD3>owner_user_id : BIGINT  [NN]  <<FK>></color>
+  {field} <color:#1D2939>application_status : VARCHAR(30)  [NN]</color>
+  {field} <color:#1D2939>annual_income : BIGINT  [NN]</color>
+  {field} <color:#1D2939>existing_loan_balance : BIGINT  [NN]</color>
+  {field} <color:#1D2939>requested_amount : BIGINT  [NN]</color>
+  {field} <color:#1D2939>estimated_limit : BIGINT  [NULL]</color>
+  {field} <color:#1D2939>submitted_at : TIMESTAMPTZ  [NN]</color>
+  {field} <color:#1D2939>created_at : TIMESTAMPTZ  [NN]</color>
+  {field} <color:#1D2939>updated_at : TIMESTAMPTZ  [NN]</color>
+}
+entity "loan_protected_details" as loan_protected_details {
+  {field} <color:#B42318>application_id : BIGINT  [NN]  <<PK,FK>></color>
+  --
+  {field} <color:#1D2939>basic_info_ciphertext : BYTEA  [NN]</color>
+  {field} <color:#1D2939>identifier_ciphertext : BYTEA  [NN]</color>
+  {field} <color:#1D2939>eligibility_ciphertext : BYTEA  [NN]</color>
+  {field} <color:#1D2939>encryption_key_version : VARCHAR(50)  [NN]</color>
+  {field} <color:#1D2939>updated_at : TIMESTAMPTZ  [NN]</color>
+}
+entity "audit_events" as audit_events {
+  {field} <color:#B42318>event_id : UUID  [NN]  <<PK>></color>
+  --
+  {field} <color:#1D2939>schema_version : INTEGER  [NN]</color>
+  {field} <color:#1D2939>actor_key : VARCHAR(128)  [NULL]</color>
+  {field} <color:#1D2939>audit_session_key : VARCHAR(128)  [NULL]</color>
+  {field} <color:#1D2939>resource_key : VARCHAR(128)  [NULL]</color>
+  {field} <color:#1D2939>key_version : VARCHAR(50)  [NULL]</color>
+  {field} <color:#1D2939>request_id : VARCHAR(100)  [NN]</color>
+  {field} <color:#1D2939>event_type : VARCHAR(100)  [NN]</color>
+  {field} <color:#1D2939>action : VARCHAR(50)  [NN]</color>
+  {field} <color:#1D2939>outcome : VARCHAR(30)  [NN]</color>
+  {field} <color:#1D2939>reason : VARCHAR(100)  [NULL]</color>
+  {field} <color:#1D2939>details : JSONB  [NN]</color>
+  {field} <color:#1D2939>occurred_at : TIMESTAMPTZ  [NN]</color>
+  {field} <color:#1D2939>recorded_at : TIMESTAMPTZ  [NN]</color>
+}
+entity "audit_delivery" as audit_delivery {
+  {field} <color:#B42318>event_id : UUID  [NN]  <<PK,FK>></color>
+  --
+  {field} <color:#1D2939>delivery_status : VARCHAR(30)  [NN]</color>
+  {field} <color:#1D2939>attempt_count : INTEGER  [NN]</color>
+  {field} <color:#1D2939>next_attempt_at : TIMESTAMPTZ  [NN]</color>
+  {field} <color:#1D2939>attempt_id : UUID  [NULL]</color>
+  {field} <color:#1D2939>attempt_started_at : TIMESTAMPTZ  [NULL]</color>
+  {field} <color:#1D2939>delivered_at : TIMESTAMPTZ  [NULL]</color>
+}
+users ||..o{ loan_applications : "비식별 · 1 : 0..N\nowner_user_id → users.id"
+loan_applications ||--o| loan_protected_details : "식별 · 1 : 0..1\napplication_id → id"
+audit_events ||--o| audit_delivery : "식별 · 1 : 0..1\nevent_id → event_id"
+users -[hidden]down- audit_events
+loan_applications -[hidden]down- audit_delivery
+note bottom of audit_events
+actor_key / resource_key는 가명 식별자입니다.
+업무 테이블 PK를 참조하지 않으며,
+미인증·미존재 대상의 접근도 기록합니다.
+end note
+legend bottom
+  PK = 기본키    FK = 외래키    UK = 고유 제약    NN = NOT NULL    NULL = 비어 있어도 됨
+  관계 끝: || 정확히 1개 / o| 0 또는 1개 / o{ 0개 이상 / |{ 1개 이상
+  실선 = 식별 관계(부모 키가 자식 PK에 포함) / 점선 = 비식별 관계(자식에 별도 PK)
+  실선·점선 모두 실제 FK입니다. 화살표 흐름이 아니라 양 끝의 허용 개수를 읽습니다.
+  모든 FK: ON DELETE RESTRICT / ON UPDATE NO ACTION(기본값)
+endlegend
+@enduml

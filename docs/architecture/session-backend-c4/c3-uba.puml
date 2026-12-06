@@ -31,6 +31,6 @@ Rel(worker, report, "맥락·검증 결과 또는 미평가 사유")
 Rel(report, store, "보고서·버전·근거 영속 저장")
 Rel(analyst, reader, "결과 확인")
 Rel(reader, store, "보고서 조회")
-caption ¹ 격리 로컬 HTTP / 배포 TLS · 최초 received_at은 중복 수신으로 덮어쓰지 않음\nJev 중단 중에도 DB 저장 가능하면 수신 지속 / 일반 로그·운영 상태는 운영 관측도 참조
+caption 정책금융 신청 조회 · 원문 소득/장애/식별값 제외\n¹ 격리 로컬 HTTP / 배포 TLS · 최초 received_at은 중복 수신으로 덮어쓰지 않음\nJev 중단 중에도 DB 저장 가능하면 수신 지속 / 일반 로그·운영 상태는 운영 관측도 참조
 SHOW_LEGEND()
 @enduml
